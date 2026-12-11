@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mini Jira — Multi-Tenant Issue Tracker</title>
+    <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+    <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+    <!-- Auth View -->
+    <main id="auth-view" class="auth-shell">
+        <section class="auth-card">
+            <div class="brand-lockup">
+                <span class="brand-mark">MJ</span>
+                <div>
+                    <h1>Mini Jira</h1>
+                    <p class="muted">Multi-tenant Kanban &amp; issue workflow</p>
+                </div>
+            </div>
+
+            <form id="login-form" class="stack">
+                <label class="field">
+                    <span>Email</span>
+                    <input id="login-email" type="email" required placeholder="alice@acme.dev" autocomplete="username" />
+                </label>
+                <label class="field">
+                    <span>Password</span>
+                    <input id="login-password" type="password" required placeholder="••••••••" autocomplete="current-password" />
+                </label>
+                <button type="submit" class="btn btn-primary btn-block">Sign in</button>
+            </form>
+            <button id="show-register-btn" type="button" class="btn btn-ghost btn-block">New here? Create an account</button>
+            <form id="register-form" class="stack hidden">
+                <label class="field"><span>Full name</span><input id="register-name" type="text" required maxlength="120" placeholder="Your name" autocomplete="name" /></label>
+                <label class="field"><span>Email</span><input id="register-email" type="email" required placeholder="you@example.com" autocomplete="email" /></label>
+                <label class="field"><span>Password</span><input id="register-password" type="password" required minlength="8" placeholder="At least 8 characters" autocomplete="new-password" /></label>
+                <button type="submit" class="btn btn-primary btn-block">Create account</button>
+                <button id="show-login-btn" type="button" class="btn btn-ghost btn-block">Back to sign in</button>
+            </form>
+
+            <div class="demo-hints">
+                <p class="demo-title">Seeded demo accounts (password: <code>Password123!</code>)</p>
+                <div class="demo-buttons">
+                    <button type="button" class="btn btn-chip" data-demo-email="alice@acme.dev">
+                        Alice · Acme Owner / Nova Admin
+                    </button>
+                    <button type="button" class="btn btn-chip" data-demo-email="bob@acme.dev">
+                        Bob · Acme Member / Nova Viewer
+                    </button>
+                    <button type="button" class="btn btn-chip" data-demo-email="carol@novalabs.dev">
+                        Carol · Nova Owner / Acme Viewer
+                    </button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Main App View -->
+    <div id="app-view" class="app-shell hidden">
+        <header class="topbar">
+            <div class="topbar-left">
+                <div class="brand-inline">
+                    <span class="brand-mark small">MJ</span>
+                    <span class="brand-name">Mini Jira</span>
+                </div>
+
+                <div class="context-switchers">
+                    <label class="inline-select">
+                        <span class="label-caption">Organization</span>
+                        <select id="org-select"></select>
+                    </label>
+                    <button id="new-org-btn" type="button" class="btn btn-secondary btn-compact">+ Organization</button>
+                    <span id="org-role-badge" class="role-badge"></span>
+
+                    <label class="inline-select">
+                        <span class="label-caption">Project</span>
+                        <select id="project-select"></select>
+                    </label>
+                    <button id="new-project-btn" type="button" class="btn btn-secondary btn-compact">+ Project</button>
+                    <button id="edit-project-btn" type="button" class="btn btn-ghost btn-compact">Edit Project</button>
+                    <button id="manage-members-btn" type="button" class="btn btn-ghost btn-compact">Members</button>
+                </div>
+            </div>
+
+            <div class="topbar-right">
+                <span id="user-pill" class="user-pill"></span>
+                <button id="logout-btn" type="button" class="btn btn-ghost">Sign out</button>
+            </div>
+        </header>
+
+        <section class="toolbar">
+            <div class="filters">
+                <input id="filter-q" type="search" class="search-input" placeholder="Search title or description..." />
+
+                <select id="filter-status" aria-label="Filter by status">
+                    <option value="">All statuses</option>
+                    <option value="BACKLOG">BACKLOG</option>
+                    <option value="TODO">TODO</option>
+                    <option value="IN_PROGRESS">IN_PROGRESS</option>
+                    <option value="IN_REVIEW">IN_REVIEW</option>
+                    <option value="DONE">DONE</option>
+                </select>
+
+                <select id="filter-priority" aria-label="Filter by priority">
+                    <option value="">All priorities</option>
+                    <option value="LOW">LOW</option>
+                    <option value="MEDIUM">MEDIUM</option>
+                    <option value="HIGH">HIGH</option>
+                    <option value="URGENT">URGENT</option>
+                </select>
+
+                <select id="filter-assignee" aria-label="Filter by assignee">
+                    <option value="">All assignees</option>
+                </select>
+
+                <button id="clear-filters-btn" type="button" class="btn btn-ghost">Reset</button>
+            </div>
+
+            <button id="new-issue-btn" type="button" class="btn btn-primary">+ New Issue</button>
+        </section>
+
+        <main class="board-wrapper">
+            <div id="kanban-board" class="kanban-board"></div>
+            <div id="pagination-bar" class="pagination-bar">
+                <span id="issue-count-label" class="muted"></span>
+                <button id="load-more-btn" type="button" class="btn btn-secondary hidden">Load more</button>
+            </div>
+        </main>
+    </div>
+
+    <!-- Create Organization Modal -->
+    <div id="org-modal-backdrop" class="backdrop hidden">
+        <div class="modal modal-small" role="dialog" aria-modal="true" aria-labelledby="org-modal-title">
+            <div class="modal-header">
+                <h2 id="org-modal-title">Create Organization</h2>
+                <button id="close-org-modal" type="button" class="icon-btn" aria-label="Close">&times;</button>
+            </div>
+            <form id="create-org-form" class="stack">
+                <label class="field">
+                    <span>Organization name</span>
+                    <input id="org-name" type="text" required maxlength="120" minlength="2"
+                           placeholder="e.g. Acme Engineering" autocomplete="organization" />
+                </label>
+                <p class="muted">You'll automatically become the OWNER of this organization.</p>
+                <div class="modal-actions">
+                    <button id="cancel-org-modal" type="button" class="btn btn-ghost">Cancel</button>
+                    <button id="submit-org-btn" type="submit" class="btn btn-primary">Create organization</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Create Project Modal -->
+    <div id="project-modal-backdrop" class="backdrop hidden">
+        <div class="modal modal-small" role="dialog" aria-modal="true" aria-labelledby="project-modal-title">
+            <div class="modal-header">
+                <h2 id="project-modal-title">Create Project</h2>
+                <button id="close-project-modal" type="button" class="icon-btn" aria-label="Close">&times;</button>
+            </div>
+            <form id="create-project-form" class="stack">
+                <label class="field"><span>Project name</span>
+                    <input id="project-name" type="text" required maxlength="140" placeholder="e.g. Customer Portal" />
+                </label>
+                <label class="field"><span>Project key</span>
+                    <input id="project-key" type="text" required minlength="2" maxlength="16" pattern="[A-Za-z][A-Za-z0-9_]{1,15}" placeholder="e.g. PORTAL" />
+                    <small class="muted">2–16 characters; start with a letter. Used in issue keys such as PORTAL-1.</small>
+                </label>
+                <label class="field"><span>Description</span>
+                    <textarea id="project-description" rows="3" maxlength="2000" placeholder="What is this project about?"></textarea>
+                </label>
+                <div class="modal-actions">
+                    <button id="delete-project-btn" type="button" class="btn btn-danger hidden">Delete</button>
+                    <span class="modal-actions-spacer"></span>
+                    <button id="cancel-project-modal" type="button" class="btn btn-ghost">Cancel</button>
+                    <button id="submit-project-btn" type="submit" class="btn btn-primary">Create project</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Organization Members Modal -->
+    <div id="members-modal-backdrop" class="backdrop hidden">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="members-modal-title">
+            <div class="modal-header">
+                <h2 id="members-modal-title">Organization Members</h2>
+                <button id="close-members-modal" type="button" class="icon-btn" aria-label="Close">&times;</button>
+            </div>
+            <div class="stack">
+                <p class="muted">Create a seven-day invitation link to share with a teammate. The invited person must sign in with the invited email. Only the OWNER can invite or manage roles.</p>
+                <form id="add-member-form" class="member-add-form">
+                    <label class="field"><span>Invite email</span><input id="member-email" type="email" required placeholder="teammate@example.com" /></label>
+                    <label class="field"><span>Role</span>
+                        <select id="member-role"><option value="ADMIN">ADMIN</option><option value="MEMBER" selected>MEMBER</option><option value="VIEWER">VIEWER</option></select>
+                    </label>
+                    <button type="submit" class="btn btn-primary">Create invite link</button>
+                </form>
+                <div id="invite-link-panel" class="invite-link-panel hidden">
+                    <label class="field"><span>Share this invitation link</span><input id="invite-link-input" type="text" readonly /></label>
+                    <button id="copy-invite-link-btn" type="button" class="btn btn-secondary">Copy link</button>
+                    <small class="muted">Link expires in seven days and can only be accepted by the invited email.</small>
+                </div>
+                <div id="members-list" class="members-list"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Create Issue Modal -->
+    <div id="create-modal-backdrop" class="backdrop hidden">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="create-modal-title">
+            <div class="modal-header">
+                <h2 id="create-modal-title">Create Issue</h2>
+                <button id="close-create-modal" type="button" class="icon-btn" aria-label="Close">&times;</button>
+            </div>
+            <form id="create-issue-form" class="stack">
+                <label class="field">
+                    <span>Title</span>
+                    <input id="create-title" type="text" required maxlength="200" placeholder="Short summary" />
+                </label>
+                <label class="field">
+                    <span>Description</span>
+                    <textarea id="create-description" rows="4" placeholder="Steps, acceptance criteria, notes..."></textarea>
+                </label>
+                <div class="field-row">
+                    <label class="field">
+                        <span>Status</span>
+                        <select id="create-status">
+                            <option value="BACKLOG">BACKLOG</option>
+                            <option value="TODO">TODO</option>
+                        </select>
+                    </label>
+                    <label class="field">
+                        <span>Priority</span>
+                        <select id="create-priority">
+                            <option value="LOW">LOW</option>
+                            <option value="MEDIUM" selected>MEDIUM</option>
+                            <option value="HIGH">HIGH</option>
+                            <option value="URGENT">URGENT</option>
+                        </select>
+                    </label>
+                    <label class="field">
+                        <span>Assignee</span>
+                        <select id="create-assignee">
+                            <option value="">Unassigned</option>
+                        </select>
+                    </label>
+                </div>
+                <div class="modal-actions">
+                    <button id="cancel-create-modal" type="button" class="btn btn-ghost">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Create Issue</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Issue Detail & Activity Drawer -->
+    <div id="drawer-backdrop" class="backdrop hidden"></div>
+    <aside id="issue-drawer" class="drawer hidden" aria-label="Issue details">
+        <div class="drawer-header">
+            <div>
+                <span id="drawer-issue-key" class="issue-key-badge"></span>
+                <span id="drawer-issue-meta" class="muted meta-small"></span>
+            </div>
+            <button id="close-drawer-btn" type="button" class="icon-btn" aria-label="Close drawer">&times;</button>
+        </div>
+
+        <form id="edit-issue-form" class="stack drawer-body">
+            <label class="field">
+                <span>Title</span>
+                <input id="edit-title" type="text" required maxlength="200" />
+            </label>
+            <label class="field">
+                <span>Description</span>
+                <textarea id="edit-description" rows="4"></textarea>
+            </label>
+            <div class="field-row">
+                <label class="field">
+                    <span>Status</span>
+                    <select id="edit-status">
+                        <option value="BACKLOG">BACKLOG</option>
+                        <option value="TODO">TODO</option>
+                        <option value="IN_PROGRESS">IN_PROGRESS</option>
+                        <option value="IN_REVIEW">IN_REVIEW</option>
+                        <option value="DONE">DONE</option>
+                    </select>
+                </label>
+                <label class="field">
+                    <span>Priority</span>
+                    <select id="edit-priority">
+                        <option value="LOW">LOW</option>
+                        <option value="MEDIUM">MEDIUM</option>
+                        <option value="HIGH">HIGH</option>
+                        <option value="URGENT">URGENT</option>
+                    </select>
+                </label>
+            </div>
+            <label class="field">
+                <span>Assignee</span>
+                <select id="edit-assignee">
+                    <option value="">Unassigned</option>
+                </select>
+            </label>
+            <div class="drawer-actions">
+                <button type="submit" class="btn btn-primary">Save Changes</button>
+                <button id="delete-issue-btn" type="button" class="btn btn-danger">Delete Issue</button>
+            </div>
+
+            <section class="activity-section">
+                <h3>Activity History</h3>
+                <ul id="activity-list" class="activity-list"></ul>
+            </section>
+        </form>
+    </aside>
+
+    <script src="/app.js"></script>
+</body>
+</html>
